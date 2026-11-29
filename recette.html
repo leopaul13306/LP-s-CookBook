@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Recette</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <header>
+        <a href="index.html">← Retour aux recettes</a>
+        <h1 id="titre-recette">Chargement...</h1>
+    </header>
+    <main>
+        <div class="slider-container">
+            <label for="personnes-slider">
+                Nombre de personnes: <span id="personnes-value">2</span>
+            </label>
+            <input type="range" id="personnes-slider" class="slider" min="1" max="12" value="2" step="1">
+        </div>
+        <div id="recette-contenu"></div>
+    </main>
+    <script>
+        const storedData = localStorage.getItem('recettesData');
+		if (!storedData) {
+			document.getElementById('titre-recette').textContent = "Erreur : Ouvre d'abord index.html";
+		} else {
+			const data = JSON.parse(storedData);
+			const urlParams = new URLSearchParams(window.location.search);
+			const recetteId = parseInt(urlParams.get('id'));
+
+			if (isNaN(recetteId)) {
+				document.getElementById('titre-recette').textContent = "ID de recette invalide";
+			} else {
+				// Initialiser le slider
+				const slider = document.getElementById('personnes-slider');
+				const sliderValue = document.getElementById('personnes-value');
+				slider.addEventListener('input', () => {
+					sliderValue.textContent = slider.value;
+					afficherRecette(recetteId, data, parseInt(slider.value));
+				});
+
+				// Afficher la recette avec 2 personnes par défaut
+				afficherRecette(recetteId, data, 2);
+			}
+		}
+
+		// Fonction pour afficher la recette avec ajustement des quantités
+		function afficherRecette(recetteId, data, nbPersonnes) {
+			const recette = data.recettes.find(r => r.id === recetteId);
+			if (!recette) {
+				document.getElementById('titre-recette').textContent = "Recette non trouvée";
+				return;
+			}
+
+			const ingredients = data.ingredients.filter(i => i.recette_id === recetteId);
+			const ustensiles = data.ustensiles.filter(u => u.recette_id === recetteId);
+			const instructions = data.instructions
+				.filter(i => i.recette_id === recetteId)
+				.sort((a, b) => a.etape - b.etape);
+
+			document.getElementById('titre-recette').textContent = recette.titre || "Recette sans titre";
+
+			// Calculer les quantités pour nbPersonnes
+			const ingredientsAvecQuantites = ingredients.map(ing => {
+				const quantiteTotale = (ing.quantite_par_personne || 0) * nbPersonnes;
+				return {
+					...ing,
+					quantite: quantiteTotale,
+					affiche: `${quantiteTotale.toFixed(1)}${ing.unite ? ` ${ing.unite}` : ''}`
+				};
+			});
+
+			// Afficher le contenu
+			document.getElementById('recette-contenu').innerHTML = `
+				${recette.description ? `<p>${recette.description}</p>` : ''}
+				${recette.temps_preparation || recette.calories_par_personne ?
+					`<p>
+						${recette.temps_preparation ? `⏱ ${recette.temps_preparation}` : ''}
+						${recette.calories_par_personne ? ` | 🔥 ${Math.round(recette.calories_par_personne * nbPersonnes)} kcal` : ''}
+					</p>` : ''}
+				<img src="images/${recetteId}.png" alt="${recette.titre}" class="recette-image" onerror="this.style.display='none'">
+
+				<h2>🛍️ Ingrédients (${nbPersonnes} personne${nbPersonnes > 1 ? 's' : ''})</h2>
+				${ingredientsAvecQuantites.length > 0 ?
+					`<ul>${ingredientsAvecQuantites.map(ing =>
+						`<li>${ing.nom}: ${ing.affiche}</li>`
+					).join('')}</ul>` : '<p>Aucun ingrédient.</p>'}
+
+				<h2>🔪 Ustensiles</h2>
+				${ustensiles.length > 0 ?
+					`<ul>${ustensiles.map(ust => `<li>${ust.nom}</li>`).join('')}</ul>` :
+					'<p>Aucun ustensile.</p>'}
+
+				<h2>👨‍🍳 Instructions</h2>
+				${instructions.length > 0 ?
+					`<ol>${instructions.map(instr => `<li>${instr.description}</li>`).join('')}</ol>` :
+					'<p>Aucune instruction.</p>'}
+			`;
+		}
+    </script>
+</body>
+</html>

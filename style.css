@@ -1,0 +1,193 @@
+/* Reset et base */
+* {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+}
+
+body {
+    background-color: #f8f9fa;
+    color: #333;
+    line-height: 1.6;
+    padding: 10px;
+}
+
+header {
+    margin-bottom: 20px;
+    text-align: center;
+}
+
+h1 {
+    font-size: 1.8em;
+    margin-bottom: 15px;
+    color: #2c3e50;
+}
+
+
+/* Barre de recherche */
+.search-bar {
+    display: flex;
+    gap: 10px;
+    margin-bottom: 15px;
+}
+
+.search-bar input {
+    flex: 1;
+    padding: 10px;
+    border: 1px solid #ddd;
+    border-radius: 5px;
+    font-size: 1em;
+}
+
+.search-bar button {
+    padding: 10px 15px;
+    background-color: #e74c3c;
+    color: white;
+    border: none;
+    border-radius: 5px;
+    cursor: pointer;
+    font-size: 1em;
+}
+
+
+/* Filtres */
+.filters {
+    display: flex;
+    flex-direction: column;  /* Un en dessous de l'autre */
+    align-items: center;     /* Centrés horizontalement */
+    gap: 9px;
+    margin-bottom: 20px;
+}
+
+.filter-group {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    max-width: 400px;
+}
+
+.filter-group select,
+.filter-group input[type="range"] {
+    flex: 1;
+    padding: 10px;
+    border: 1px solid #ddd;
+    border-radius: 5px;
+    font-size: 1em;
+	width: 100%;
+}
+
+/* Liste des recettes */
+#recettes-list {
+    display: grid;
+    gap: 15px;
+}
+
+.recette {
+    background-color: white;
+    border-radius: 10px;
+    padding: 15px;
+    box-shadow: 0 2px 5px rgba(0,0,0,0.1);
+}
+
+.recette h2 {
+    text-transform: uppercase;
+    margin-bottom: 10px;
+    cursor: pointer;  /* Curseur "main" pour indiquer que c'est cliquable */
+    color: #e74c3c;
+}
+
+.recette h2:hover {
+    text-decoration: underline;
+}
+
+.recette img {
+    margin: 10px 0;
+    border-radius: 5px;
+}
+
+.recette a {
+    display: inline-block;
+    margin-top: 10px;
+    color: #3498db;
+    text-decoration: none;
+    font-weight: bold;
+}
+
+.slider-container {
+    margin: 20px 0;
+    text-align: center;
+}
+
+.slider-container label {
+    display: block;
+    margin-bottom: 8px;
+    font-weight: bold;
+}
+
+.slider-container input[type="range"] {
+	-webkit-appearance: none;
+    width: 80%;
+	background: #d4d4d4;
+	height: 10px;
+    border-radius: 5px; 
+}
+
+.slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%; 
+  background: #e74c3c;
+  cursor: pointer;
+}
+
+.slider::-moz-range-thumb {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: #e74c3c;
+  cursor: pointer;
+}
+
+/* Page détaillée */
+#recette-details {
+    background-color: white;
+    padding: 10px;
+    border-radius: 10px;
+    box-shadow: 0 2px 5px rgba(0,0,0,0.1);
+}
+
+#recette-details h2 {
+    margin: 20px 0 10px;
+    color: #e74c3c;
+    border-bottom: 1px solid #eee;
+    padding-bottom: 5px;
+}
+
+#recette-details ul, #recette-details ol {
+    padding-left: 20px;
+    margin: 10px 0;
+}
+
+#recette-details li {
+    margin-bottom: 5px;
+}
+
+ul,
+ol {
+	padding-left: 15px;
+}
+
+
+/* Style pour les images des recettes */
+.recette-image {
+    display: block;           /* Pour centrer avec margin: auto */
+    width: 80%;             	/* Ne prend pas toute la largeur */
+    margin: 15px auto;        /* Centre horizontalement */
+    border: 2px solid #ddd;  /* Bords gris clairs */
+    border-radius: 8px;       /* Coins arrondis */
+    box-shadow: 0 2px 5px rgba(0,0,0,0.1); /* Ombre légère */
+}
