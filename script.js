@@ -1,179 +1,175 @@
-// Variables globales UNIQUES
-let data;
-let jsonScript;
+let appData = null;
+let recettesFiltrees = [];
 
-// Fonction pour initialiser les données
-function initData() {
-    jsonScript = document.getElementById('recettes-data');
-    if (jsonScript) {
-        // On est sur index.html : charger depuis la balise
-        data = JSON.parse(jsonScript.textContent);
-        localStorage.setItem('recettesData', JSON.stringify(data));
-    } else {
-        // On est sur recette.html : charger depuis localStorage
-        const storedData = localStorage.getItem('recettesData');
-        if (!storedData) {
-            alert("Erreur : Ouvre d'abord index.html pour charger les données.");
-            window.location.href = "index.html";
-            return false;
+async function initApp() {
+    // 1. Chargement depuis recettes.json (mis en cache par le Service Worker) ou localStorage/DOM
+    try {
+        const response = await fetch('./recettes.json');
+        if (response.ok) {
+            appData = await response.json();
+            localStorage.setItem('recettesData', JSON.stringify(appData));
         }
-        data = JSON.parse(storedData);
+    } catch (e) {
+        // Hors ligne sans réponse réseau
     }
-    return true;
+
+    if (!appData) {
+        const cached = localStorage.getItem('recettesData');
+        const inlineScript = document.getElementById('recettes-data');
+        if (cached) {
+            appData = JSON.parse(cached);
+        } else if (inlineScript) {
+            appData = JSON.parse(inlineScript.textContent);
+            localStorage.setItem('recettesData', JSON.stringify(appData));
+        }
+    }
+
+    if (!appData) return;
+
+    peuplerFiltres(appData);
+    attacherEvenements();
+    filtrerEtAfficher();
 }
 
-// Initialiser au chargement
-document.addEventListener('DOMContentLoaded', () => {
-    if (initData()) {
-        chargerFiltres();
-        afficherRecettes();
-        setupEventListeners();
-    }
-});
+function peuplerFiltres(data) {
+    const ingSelect = document.getElementById('ingredient-filter');
+    const ustSelect = document.getElementById('ustensile-filter');
 
-function chargerFiltres() {
-    if (!data) return;
-    const ingredients = [...new Set(
-        data.cuisine.filter(item => item.type === 'ingrédient').map(item => item.nom)
-    )].sort();
-    const ustensiles = [...new Set(
-        data.cuisine.filter(item => item.type === 'ustensile').map(item => item.nom)
-    )].sort();
+    const ingredientsUniques = [...new Set(data.ingredients.map((i) => i.nom.trim().toLowerCase()))]
+        .sort((a, b) => a.localeCompare(b, 'fr'));
 
-    document.getElementById('ingredient-filter').innerHTML =
-        '<option value="">Filtrer par ingrédient...</option>' +
-        ingredients.map(ing => `<option value="${ing}">${ing}</option>`).join('');
-    document.getElementById('ustensile-filter').innerHTML =
-        '<option value="">Filtrer par ustensile...</option>' +
-        ustensiles.map(ust => `<option value="${ust}">${ust}</option>`).join('');
-}
+    const ustensilesUniques = [...new Set(data.ustensiles.map((u) => u.nom.trim().toLowerCase()))]
+        .sort((a, b) => a.localeCompare(b, 'fr'));
 
-function parseDuree(dureeStr) {
-    if (!dureeStr) return 0;
-    if (dureeStr.includes('h')) {
-        const parts = dureeStr.split('h');
-        const heures = parseInt(parts[0]) || 0;
-        const minutes = parseInt(parts[1]) || 0;
-        return heures * 60 + minutes;
-    } else if (dureeStr.includes('min')) {
-        return parseInt(dureeStr) || 0;
-    }
-    return 0;
-}
+    ingredientsUniques.forEach((nom) => {
+        const opt = document.createElement('option');
+        opt.value = nom;
+        opt.textContent = nom.charAt(0).toUpperCase() + nom.slice(1);
+        ingSelect.appendChild(opt);
+    });
 
-function afficherRecettes() {
-    if (!data) return;
-
-    // Récupérer les valeurs des filtres
-    const recherche = document.getElementById('search').value.toLowerCase();
-    const ingredient = document.getElementById('ingredient-filter').value;
-    const excludeIngredient = document.getElementById('exclude-ingredient').checked;
-    const ustensile = document.getElementById('ustensile-filter').value;
-    const excludeUstensile = document.getElementById('exclude-ustensile').checked;
-    const duree = document.getElementById('duree-filter').value;
-    const type = document.getElementById('type-filter').value;
-    const regime = document.getElementById('regime-filter').value;
-
-    let recettesFiltrees = data.recettes;
-
-    // Filtre par recherche (titre/description)
-    if (recherche) {
-        recettesFiltrees = recettesFiltrees.filter(r =>
-            r.titre.toLowerCase().includes(recherche) ||
-            (r.description && r.description.toLowerCase().includes(recherche))
-        );
-    }
-
-    // Filtre par ingrédient (inclusif ou exclusif)
-    if (ingredient) {
-        const recettesAvecIngredient = data.ingredients
-            .filter(i => i.nom === ingredient)
-            .map(i => i.recette_id);
-        recettesFiltrees = recettesFiltrees.filter(r =>
-            excludeIngredient ?
-                !recettesAvecIngredient.includes(r.id) :  // Exclure
-                recettesAvecIngredient.includes(r.id)    // Inclure
-        );
-    }
-
-    // Filtre par ustensile (inclusif ou exclusif)
-    if (ustensile) {
-        const recettesAvecUstensile = data.ustensiles
-            .filter(u => u.nom === ustensile)
-            .map(u => u.recette_id);
-        recettesFiltrees = recettesFiltrees.filter(r =>
-            excludeUstensile ?
-                !recettesAvecUstensile.includes(r.id) :  // Exclure
-                recettesAvecUstensile.includes(r.id)    // Inclure
-        );
-    }
-
-    // Filtre par durée
-    if (duree) {
-        recettesFiltrees = recettesFiltrees.filter(r => {
-            if (!r.temps_preparation) return false;
-            const dureeMin = parseDuree(r.temps_preparation);
-            if (duree === '<30') return dureeMin <= 30;
-            if (duree === '<45') return dureeMin <= 45;
-            if (duree === '<60') return dureeMin <= 60;
-            return true;
-        });
-    }
-
-	// Filtre par type et régime
-    if (type) {
-        recettesFiltrees = recettesFiltrees.filter(r => r.type === type);
-    }
-    if (regime) {
-        recettesFiltrees = recettesFiltrees.filter(r => r.regime === regime);
-    }
-
-    // Afficher les recettes
-    const listElement = document.getElementById('recettes-list');
-    listElement.innerHTML = recettesFiltrees.length === 0 ?
-        '<p>Aucune recette trouvée.</p>' :
-        recettesFiltrees.map(recette => `
-            <div class="recette">
-                <h2 class="recette-titre" data-id="${recette.id}">${recette.titre}</h2>
-                ${recette.description ? `<p>${recette.description}</p>` : ''}
-                ${recette.calories_par_personne ? `<p>🔥 ${recette.calories_par_personne} kcal/pers.</p>` : ''}
-                ${recette.image_path ? `<img src="${recette.image_path}" alt="${recette.titre}" style="max-width: 100%;">` : ''}
-                <a href="recette.html?id=${recette.id}">Voir la recette →</a>
-            </div>
-        `).join('');
-
-    // Ajouter un écouteur pour cliquer sur le titre
-    document.querySelectorAll('.recette-titre').forEach(titre => {
-        titre.addEventListener('click', () => {
-            window.location.href = `recette.html?id=${titre.getAttribute('data-id')}`;
-        });
+    ustensilesUniques.forEach((nom) => {
+        const opt = document.createElement('option');
+        opt.value = nom;
+        opt.textContent = nom.charAt(0).toUpperCase() + nom.slice(1);
+        ustSelect.appendChild(opt);
     });
 }
 
-function platAleatoire() {
-    if (!data || data.recettes.length === 0) {
-        alert("Aucune recette disponible.");
+function convertirDureeEnMinutes(dureeStr) {
+    if (!dureeStr) return Infinity;
+    const matchHeure = dureeStr.match(/(\d+)\s*h\s*(\d*)/i);
+    if (matchHeure) {
+        const heures = parseInt(matchHeure[1], 10) || 0;
+        const minutes = parseInt(matchHeure[2], 10) || 0;
+        return heures * 60 + minutes;
+    }
+    const matchMin = dureeStr.match(/(\d+)\s*min/i);
+    if (matchMin) {
+        return parseInt(matchMin[1], 10);
+    }
+    return Infinity;
+}
+
+function filtrerEtAfficher() {
+    const search = document.getElementById('search').value.trim().toLowerCase();
+    const ingFilter = document.getElementById('ingredient-filter').value;
+    const excludeIng = document.getElementById('exclude-ingredient').checked;
+    const ustFilter = document.getElementById('ustensile-filter').value;
+    const excludeUst = document.getElementById('exclude-ustensile').checked;
+    const dureeFilter = document.getElementById('duree-filter').value;
+    const typeFilter = document.getElementById('type-filter').value;
+    const regimeFilter = document.getElementById('regime-filter').value;
+
+    recettesFiltrees = appData.recettes.filter((recette) => {
+        if (search) {
+            const matchTitre = recette.titre.toLowerCase().includes(search);
+            const matchDesc = (recette.description || '').toLowerCase().includes(search);
+            if (!matchTitre && !matchDesc) return false;
+        }
+
+        if (ingFilter) {
+            const recetteIngs = appData.ingredients
+                .filter((i) => i.recette_id === recette.id)
+                .map((i) => i.nom.trim().toLowerCase());
+            const contient = recetteIngs.includes(ingFilter);
+            if (excludeIng ? contient : !contient) return false;
+        }
+
+        if (ustFilter) {
+            const recetteUsts = appData.ustensiles
+                .filter((u) => u.recette_id === recette.id)
+                .map((u) => u.nom.trim().toLowerCase());
+            const contient = recetteUsts.includes(ustFilter);
+            if (excludeUst ? contient : !contient) return false;
+        }
+
+        if (dureeFilter) {
+            const minutes = convertirDureeEnMinutes(recette.temps_preparation);
+            const maxMinutes = parseInt(dureeFilter.replace('<', ''), 10);
+            if (minutes >= maxMinutes) return false;
+        }
+
+        if (typeFilter && recette.type !== typeFilter) return false;
+        if (regimeFilter && recette.regime !== regimeFilter) return false;
+
+        return true;
+    });
+
+    afficherListeRecettes(recettesFiltrees);
+}
+
+function afficherListeRecettes(recettes) {
+    const container = document.getElementById('recettes-list');
+    if (recettes.length === 0) {
+        container.innerHTML = '<p class="empty-msg">Aucune recette ne correspond à vos critères.</p>';
         return;
     }
-    const randomIndex = Math.floor(Math.random() * data.recettes.length);
-    window.location.href = `recette.html?id=${data.recettes[randomIndex].id}`;
+
+    container.innerHTML = recettes.map((recette) => `
+        <article class="recette-card" onclick="window.location.href='./recette.html?id=${recette.id}'">
+            <img src="./images/${recette.id}.png" alt="${recette.titre}" loading="lazy" onerror="this.style.display='none'">
+            <div class="card-body">
+                <h2>${recette.titre}</h2>
+                <p class="card-meta">
+                    <span>⏱ ${recette.temps_preparation || 'N/A'}</span>
+                    ${recette.calories_par_personne ? `<span>🔥 ${recette.calories_par_personne} kcal/pers.</span>` : ''}
+                    <span class="badge">${recette.regime}</span>
+                </p>
+                <p class="card-desc">${recette.description || ''}</p>
+            </div>
+        </article>
+    `).join('');
 }
 
-function setupEventListeners() {
-    document.getElementById('search').addEventListener('input', afficherRecettes);
-    document.getElementById('ingredient-filter').addEventListener('change', afficherRecettes);
-    document.getElementById('ustensile-filter').addEventListener('change', afficherRecettes);
-    document.getElementById('random-btn').addEventListener('click', platAleatoire);
-	document.getElementById('duree-filter').addEventListener('change', afficherRecettes);
-    document.getElementById('exclude-ingredient').addEventListener('change', afficherRecettes);
-    document.getElementById('exclude-ustensile').addEventListener('change', afficherRecettes);
-	document.getElementById('type-filter').addEventListener('change', afficherRecettes);
-    document.getElementById('regime-filter').addEventListener('change', afficherRecettes);
+function attacherEvenements() {
+    [
+        'search',
+        'ingredient-filter',
+        'exclude-ingredient',
+        'ustensile-filter',
+        'exclude-ustensile',
+        'duree-filter',
+        'type-filter',
+        'regime-filter'
+    ].forEach((id) => {
+        const el = document.getElementById(id);
+        if (el) {
+            el.addEventListener('input', filtrerEtAfficher);
+            el.addEventListener('change', filtrerEtAfficher);
+        }
+    });
+
+    const randomBtn = document.getElementById('random-btn');
+    if (randomBtn) {
+        randomBtn.addEventListener('click', () => {
+            const pool = recettesFiltrees.length > 0 ? recettesFiltrees : appData.recettes;
+            const aleatoire = pool[Math.floor(Math.random() * pool.length)];
+            if (aleatoire) {
+                window.location.href = `./recette.html?id=${aleatoire.id}`;
+            }
+        });
+    }
 }
 
-// Initialiser
-document.addEventListener('DOMContentLoaded', () => {
-    chargerFiltres();
-    afficherRecettes();
-    setupEventListeners();
-});
+document.addEventListener('DOMContentLoaded', initApp);
