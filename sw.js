@@ -64,6 +64,11 @@ self.addEventListener('fetch', (event) => {
     const url = new URL(event.request.url);
     if (url.origin !== self.location.origin) return;
 
+    if (url.searchParams.has('nocache') || event.request.cache === 'no-store') {
+        event.respondWith(fetch(event.request));
+        return;
+    }
+
     event.respondWith((async () => {
         const cache = await caches.open(CACHE_NAME);
 

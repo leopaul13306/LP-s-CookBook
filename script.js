@@ -1,8 +1,33 @@
+const CACHE_NAME = 'lps-cookbook-v2';
+
+const CORE_ASSETS = [
+    './',
+    './index.html',
+    './recette.html',
+    './style.css',
+    './script.js',
+    './manifest.json',
+    './recettes.json',
+    './icons/icon-192x192.png',
+    './icons/icon-512x512.png'
+];
+
 let appData = null;
 let recettesFiltrees = [];
 
 async function initApp() {
-    // 1. Chargement depuis recettes.json (mis en cache par le Service Worker) ou localStorage/DOM
+    // Chargement prioritaire depuis le cache local pour un démarrage instantané,
+    // puis synchronisation silencieuse avec recettes.json si disponible
+    const cached = localStorage.getItem('recettesData');
+    const inlineScript = document.getElementById('recettes-data');
+
+    if (cached) {
+        appData = JSON.parse(cached);
+    } else if (inlineScript) {
+        appData = JSON.parse(inlineScript.textContent);
+        localStorage.setItem('recettesData', JSON.stringify(appData));
+    }
+
     try {
         const response = await fetch('./recettes.json');
         if (response.ok) {
@@ -10,18 +35,7 @@ async function initApp() {
             localStorage.setItem('recettesData', JSON.stringify(appData));
         }
     } catch (e) {
-        // Hors ligne sans réponse réseau
-    }
-
-    if (!appData) {
-        const cached = localStorage.getItem('recettesData');
-        const inlineScript = document.getElementById('recettes-data');
-        if (cached) {
-            appData = JSON.parse(cached);
-        } else if (inlineScript) {
-            appData = JSON.parse(inlineScript.textContent);
-            localStorage.setItem('recettesData', JSON.stringify(appData));
-        }
+        // Mode hors ligne : on conserve appData chargé depuis localStorage
     }
 
     if (!appData) return;
@@ -140,6 +154,70 @@ function afficherListeRecettes(recettes) {
             </div>
         </article>
     `).join('');
+}
+
+async function verifierEtActualiser() {
+    const btn = document.getElementById('update-btn');
+    const feedback = document.getElementById('update-feedback');
+
+    btn.disabled = true;
+    feedback.className = 'update-feedback info';
+    feedback.textContent = '🔍 Vérification de la connexion à l\'hébergeur...';
+
+    try {
+        // 1. Test réseau direct vers l'hébergeur (contourne le cache navigateur et Service Worker)
+        const pingUrl = `./recettes.json?nocache=${Date.now()}`;
+        const response = await fetch(pingUrl, { cache: 'no-store' });
+
+        if (!response.ok) {
+            throw new Error(`Erreur serveur (${response.status})`);
+        }
+
+        feedback.textContent = '⬇️ Hébergeur connecté. Téléchargement des modifications...';
+
+        // 2. Mise à jour des données JSON en localStorage
+        const freshData = await response.json();
+        localStorage.setItem('recettesData', JSON.stringify(freshData));
+
+        // 3. Vérification d'une nouvelle version du Service Worker lui-même
+        if ('serviceWorker' in navigator) {
+            const registration = await navigator.serviceWorker.getRegistration();
+            if (registration) {
+                await registration.update();
+            }
+        }
+
+        // 4. Actualisation forcée de tous les fichiers et images dans le Cache Storage
+        if ('caches' in window) {
+            const cache = await caches.open(CACHE_NAME);
+            const imageAssets = (freshData.recettes || []).map((r) => `./images/${r.id}.png`);
+            const allAssets = [...CORE_ASSETS, ...imageAssets];
+
+            await Promise.allSettled(
+                allAssets.map(async (assetUrl) => {
+                    const separator = assetUrl.includes('?') ? '&' : '?';
+                    const freshResp = await fetch(`${assetUrl}${separator}nocache=${Date.now()}`, {
+                        cache: 'no-store'
+                    });
+                    if (freshResp && freshResp.ok) {
+                        await cache.put(assetUrl, freshResp);
+                    }
+                })
+            );
+        }
+
+        feedback.className = 'update-feedback success';
+        feedback.textContent = '✅ Modifications actualisées ! Rechargement de l\'application...';
+
+        setTimeout(() => {
+            window.location.reload();
+        }, 900);
+
+    } catch (error) {
+        feedback.className = 'update-feedback error';
+        feedback.textContent = '❌ Impossible de joindre l\'hébergeur (hors ligne). Vos données actuelles sont conservées.';
+        btn.disabled = false;
+    }
 }
 
 function attacherEvenements() {
